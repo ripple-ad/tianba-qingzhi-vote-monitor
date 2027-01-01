@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101525">
+  <title>青稚票数增长监测</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101525;--panel:#192137;--muted:#a8b1c8;--accent:#ff6b8a;--line:#303b57;--good:#7de2b2}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#25213e 0,transparent 42%),var(--bg);color:#f5f6fb;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+    main{max-width:900px;margin:0 auto;padding:36px 20px 56px}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}.eyebrow{color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}h1{font-size:clamp(28px,6vw,42px);line-height:1.15;margin:8px 0}.subtitle,.hint{color:var(--muted)}.source{color:#fff;text-decoration:none;border:1px solid #53607e;border-radius:10px;padding:10px 14px;white-space:nowrap}.source:hover{border-color:var(--accent)}
+    .notice{margin:24px 0;padding:14px 16px;border:1px solid #655838;border-radius:12px;background:#282719;color:#f5dfa4;font-size:14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.card,.entry{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.label{color:var(--muted);font-size:14px}.value{font-size:clamp(25px,5vw,36px);font-weight:750;margin-top:8px;overflow-wrap:anywhere}.positive{color:var(--good)}.negative{color:#ff879d}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px}.panel h2{font-size:19px;margin:0 0 14px}.form{display:flex;gap:10px;flex-wrap:wrap}.form input{flex:1;min-width:190px;background:#101729;border:1px solid #485572;color:#fff;border-radius:10px;padding:12px 14px;font:inherit}.form button,.clear{background:var(--accent);color:#21121a;border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}.form button:hover,.clear:hover{filter:brightness(1.08)}.hint{font-size:13px;margin:10px 0 0}.chart{width:100%;height:220px;display:block;margin:10px 0 0}.empty{height:150px;display:grid;place-items:center;color:var(--muted);text-align:center}.history{display:grid;gap:8px}.entry{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;font-size:14px}.entry time{color:var(--muted)}.footer{margin-top:24px;color:var(--muted);font-size:13px}.clear{margin-top:12px;background:#35415c;color:#f3f5fc;padding:8px 12px;font-size:13px}
+    @media(max-width:600px){main{padding-top:24px}.top{display:block}.source{display:inline-block;margin-top:14px}.grid{grid-template-columns:1fr}.card{padding:14px}.chart{height:180px}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><div class="eyebrow">VOTE GROWTH TRACKER</div><h1>Tianba 青稚<br>票数增长监测</h1><p class="subtitle">记录每次看到的票数，查看新增、增速与历史趋势。</p></div>
+    <a class="source" href="https://m.weibo.cn/c/wbox?id=6we38sv4dq&page=pages/namelist/namelistpower&src=share&s_channel=4&s_trans=hVontfbWUfeMRR7VvODzfw%3D%3D_s" target="_blank" rel="noopener noreferrer">打开微博投票页 ↗</a>
+  </div>
+  <div class="notice"><strong>数据说明：</strong>此微博页面暂不能由本网页稳定自动读取。这里的票数和涨幅基于你提交的快照，不是平台实时接口数据；记录保存在当前浏览器中。</div>
+  <section class="grid" aria-label="票数概览">
+    <div class="card"><div class="label">最近记录票数</div><div class="value" id="total">—</div></div>
+    <div class="card"><div class="label">较上次新增</div><div class="value" id="change">—</div></div>
+    <div class="card"><div class="label">近 1 小时估算增速</div><div class="value" id="rate">—</div></div>
+  </section>
+  <section class="panel">
+    <h2>添加票数快照</h2>
+    <form class="form" id="form"><input id="votes" type="number" min="0" step="1" inputmode="numeric" placeholder="输入微博页面显示的票数" aria-label="当前票数" required><button type="submit">记录当前票数</button></form>
+    <p class="hint">每次查看微博后录入一次；涨幅按最近两次记录计算，增速按最近一小时折算。</p>
+  </section>
+  <section class="panel"><h2>票数趋势</h2><div id="chartWrap" class="empty">添加至少两次记录后显示趋势</div></section>
+  <section class="panel"><h2>最近记录</h2><div id="history" class="history"></div><button id="clear" class="clear" type="button">清除此设备的记录</button></section>
+  <p class="footer">记录仅保存在此浏览器，不会上传。不同设备或浏览器之间不会同步。</p>
+</main>
+<script>
+  const KEY = 'qingzhi-vote-snapshots-v1';
+  const numberFormat = new Intl.NumberFormat('zh-CN');
+  const load = () => { try { const data = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(data) ? data.filter(x => Number.isFinite(x.votes) && Number.isFinite(x.at)) : []; } catch { return []; } };
+  const fmtTime = value => new Date(value).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  function render() {
+    const data = load();
+    const latest = data.at(-1), previous = data.at(-2);
+    document.querySelector('#total').textContent = latest ? numberFormat.format(latest.votes) : '—';
+    const delta = latest && previous ? latest.votes - previous.votes : null;
+    const change = document.querySelector('#change');
+    change.textContent = delta === null ? '—' : `${delta >= 0 ? '+' : ''}${numberFormat.format(delta)}`;
+    change.className = `value ${delta > 0 ? 'positive' : delta < 0 ? 'negative' : ''}`;
+    const hourAgo = latest ? data.find(x => x.at <= latest.at - 3600000) : null;
+    const hourly = hourAgo && latest.at > hourAgo.at ? (latest.votes - hourAgo.votes) * 3600000 / (latest.at - hourAgo.at) : null;
+    document.querySelector('#rate').textContent = hourly === null ? '—' : `${hourly >= 0 ? '+' : ''}${numberFormat.format(Math.round(hourly))}/小时`;
+    const history = document.querySelector('#history');
+    history.replaceChildren();
+    for (const [index, item] of data.slice(-10).reverse().entries()) {
+      const prior = data[data.length - 1 - index - 1];
+      const row = document.createElement('div'); row.className = 'entry';
+      const time = document.createElement('time'); time.textContent = fmtTime(item.at);
+      const count = document.createElement('strong'); count.textContent = `${numberFormat.format(item.votes)} 票${prior ? ` (${item.votes - prior.votes >= 0 ? '+' : ''}${numberFormat.format(item.votes - prior.votes)})` : ''}`;
+      row.append(time, count); history.append(row);
+    }
+    drawChart(data);
+  }
+  function drawChart(data) {
+    const wrap = document.querySelector('#chartWrap');
+    if (data.length < 2) { wrap.className = 'empty'; wrap.textContent = '添加至少两次记录后显示趋势'; return; }
+    wrap.className = ''; const width = 820, height = 190, pad = 22;
+    const values = data.map(x => x.votes), min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+    const points = data.map((x, i) => `${pad + i * (width - 2 * pad) / (data.length - 1)},${height - pad - (x.votes - min) * (height - 2 * pad) / span}`).join(' ');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', `0 0 ${width} ${height}`); svg.setAttribute('class','chart'); svg.setAttribute('role','img'); svg.setAttribute('aria-label','票数变化趋势');
+    const poly = document.createElementNS(svg.namespaceURI,'polyline'); poly.setAttribute('points',points); poly.setAttribute('fill','none'); poly.setAttribute('stroke','#ff6b8a'); poly.setAttribute('stroke-width','4'); poly.setAttribute('stroke-linecap','round'); poly.setAttribute('stroke-linejoin','round');
+    const first = document.createElementNS(svg.namespaceURI,'text'); first.setAttribute('x',pad); first.setAttribute('y',height-3); first.setAttribute('fill','#a8b1c8'); first.setAttribute('font-size','12'); first.textContent=numberFormat.format(min);
+    const last = document.createElementNS(svg.namespaceURI,'text'); last.setAttribute('x',width-pad); last.setAttribute('y',height-3); last.setAttribute('text-anchor','end'); last.setAttribute('fill','#a8b1c8'); last.setAttribute('font-size','12'); last.textContent=numberFormat.format(max);
+    svg.append(poly, first, last); wrap.replaceChildren(svg);
+  }
+  document.querySelector('#form').addEventListener('submit', event => { event.preventDefault(); const votes = Number(document.querySelector('#votes').value); if (!Number.isSafeInteger(votes) || votes < 0) return; const data = load(); data.push({votes, at:Date.now()}); localStorage.setItem(KEY, JSON.stringify(data)); event.target.reset(); render(); });
+  document.querySelector('#clear').addEventListener('click', () => { if (confirm('确定清除此浏览器保存的全部记录吗？')) { localStorage.removeItem(KEY); render(); } });
+  render();
+</script>
+</body>
+</html>
